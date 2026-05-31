@@ -8,21 +8,21 @@ An enterprise-grade MLOps platform designed to predict customer churn using the 
 
 ```mermaid
 graph TD
-    subgraph Data Layer
+    subgraph "Data Layer"
         A[CSV Dataset] -->|ingest_churn.py| B[GCS Raw Bucket]
         B -->|BigQuery External Table| C[Raw Layer: churn_raw.telco_churn_raw]
         C -->|SQL cleanup / Cast| D[Curated Layer: churn_curated.telco_churn_validated]
         D -->|SQL one-hot & metrics| E[Feature Layer: churn_features.telco_churn_features]
     end
 
-    subgraph Training Pipeline (Vertex AI Pipelines)
+    subgraph "Training Pipeline (Vertex AI Pipelines)"
         E -->|extract_data| F[Train/Test Split Sets]
         F -->|train_model| G[XGBoost Hyperparameter Tuning]
         G -->|evaluate_model| H{Threshold Gate: AUC >= 0.8}
-        H -->|Passes| I[Model Registry: model.joblib]
+        H -->|Passes| I["Model Registry (model.bst)"]
     end
 
-    subgraph Serving Layer
+    subgraph "Serving Layer"
         I -->|deploy_to_endpoint.py| J[Vertex AI Endpoint]
         K[Client App] -->|REST Payload| L[Cloud Run FastAPI Proxy]
         L -->|Validate Pydantic & Route| J
@@ -30,7 +30,7 @@ graph TD
         L -->|Return JSON| K
     end
 
-    subgraph Monitoring Loop
+    subgraph "Monitoring Loop"
         M[Drift Detection Agent] -->|Reads| E
         M -->|Compares| L
         M -->|KS-Test: Drift Detected| N[Trigger Pipeline Retraining]
