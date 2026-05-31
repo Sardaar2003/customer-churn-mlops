@@ -1,0 +1,26 @@
+steps:
+  # 1. Build the Docker Image
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/churn-serving-repo/serving-api:${COMMIT_SHA}'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/churn-serving-repo/serving-api:latest'
+      - '-f'
+      - 'Dockerfile'
+      - '.'
+    dir: 'src/serving'
+
+  # 2. Push the Docker Image to Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/churn-serving-repo/serving-api'
+
+images:
+  - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/churn-serving-repo/serving-api:${COMMIT_SHA}'
+  - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/churn-serving-repo/serving-api:latest'
+
+substitutions:
+  _REGION: 'us-central1'

@@ -1,0 +1,66 @@
+name: "CD - Deploy Prod"
+
+on:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-infrastructure-and-api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      # 1. Authenticate with Google Cloud using Workload Identity Federation
+      # Best practice: avoids storing persistent JSON keys in GitHub secrets
+      - id: auth
+        name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v1
+        with:
+          workload_identity_provider: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}"
+
+      # 2. Setup Google Cloud SDK
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v1
+        with:
+          project_id: "${{ secrets.GCP_PROJECT_ID }}"
+
+      # 3. Setup Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: "1.5.0"
+
+      # 4. Apply Production Infrastructure via Terraform
+      - name: Terraform Init & Apply
+        run: |
+          cd terraform/environments/prod
+          terraform init
+          terraform apply -auto-approve \
+            -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
+            -var="region=${{ secrets.GCP_REGION }}"
+
+      # 5. Submit Build Job to Google Cloud Build
+      - name: Run Cloud Build
+        run: |
+          gcloud builds submit . \
+            --config=src/serving/cloudbuild.yaml \
+            --substitutions=COMMIT_SHA=${{ github.sha }},PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},_REGION=${{ secrets.GCP_REGION }}
+
+      # 6. Deploy Container to Google Cloud Run
+      # Configures the serving proxy container with least privilege service account,
+      # sets the target Vertex endpoint ID, and enables public ingress access.
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy churn-serving-api \
+            --image="${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/churn-serving-repo/serving-api:${{ github.sha }}" \
+            --platform="managed" \
+            --region="${{ secrets.GCP_REGION }}" \
+            --service-account="sa-churn-serving@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --set-env-vars="PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},REGION=${{ secrets.GCP_REGION }},ENDPOINT_ID=${{ secrets.GCP_VERTEX_ENDPOINT_ID }}" \
+            --allow-unauthenticated

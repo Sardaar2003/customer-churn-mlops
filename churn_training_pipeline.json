@@ -1,0 +1,462 @@
+{
+  "components": {
+    "comp-condition-1": {
+      "dag": {
+        "tasks": {
+          "register-model": {
+            "cachingOptions": {},
+            "componentRef": {
+              "name": "comp-register-model"
+            },
+            "inputs": {
+              "artifacts": {
+                "trained_model": {
+                  "componentInputArtifact": "pipelinechannel--train-model-trained_model"
+                }
+              },
+              "parameters": {
+                "auc": {
+                  "componentInputParameter": "pipelinechannel--evaluate-model-auc"
+                },
+                "model_name": {
+                  "componentInputParameter": "pipelinechannel--model_name"
+                },
+                "project_id": {
+                  "componentInputParameter": "pipelinechannel--project_id"
+                },
+                "region": {
+                  "componentInputParameter": "pipelinechannel--region"
+                }
+              }
+            },
+            "taskInfo": {
+              "name": "register-model"
+            }
+          }
+        }
+      },
+      "inputDefinitions": {
+        "artifacts": {
+          "pipelinechannel--train-model-trained_model": {
+            "artifactType": {
+              "schemaTitle": "system.Model",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        },
+        "parameters": {
+          "pipelinechannel--evaluate-model-auc": {
+            "parameterType": "NUMBER_DOUBLE"
+          },
+          "pipelinechannel--evaluate-model-deploy_decision": {
+            "parameterType": "BOOLEAN"
+          },
+          "pipelinechannel--model_name": {
+            "parameterType": "STRING"
+          },
+          "pipelinechannel--project_id": {
+            "parameterType": "STRING"
+          },
+          "pipelinechannel--region": {
+            "parameterType": "STRING"
+          }
+        }
+      }
+    },
+    "comp-evaluate-model": {
+      "executorLabel": "exec-evaluate-model",
+      "inputDefinitions": {
+        "artifacts": {
+          "test_dataset": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            }
+          },
+          "trained_model": {
+            "artifactType": {
+              "schemaTitle": "system.Model",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        },
+        "parameters": {
+          "metric_threshold": {
+            "defaultValue": 0.8,
+            "isOptional": true,
+            "parameterType": "NUMBER_DOUBLE"
+          }
+        }
+      },
+      "outputDefinitions": {
+        "artifacts": {
+          "metrics": {
+            "artifactType": {
+              "schemaTitle": "system.Metrics",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        },
+        "parameters": {
+          "auc": {
+            "parameterType": "NUMBER_DOUBLE"
+          },
+          "deploy_decision": {
+            "parameterType": "BOOLEAN"
+          }
+        }
+      }
+    },
+    "comp-extract-data": {
+      "executorLabel": "exec-extract-data",
+      "inputDefinitions": {
+        "parameters": {
+          "feature_table": {
+            "parameterType": "STRING"
+          },
+          "project_id": {
+            "parameterType": "STRING"
+          },
+          "test_size": {
+            "defaultValue": 0.2,
+            "isOptional": true,
+            "parameterType": "NUMBER_DOUBLE"
+          }
+        }
+      },
+      "outputDefinitions": {
+        "artifacts": {
+          "test_dataset": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            }
+          },
+          "train_dataset": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        }
+      }
+    },
+    "comp-register-model": {
+      "executorLabel": "exec-register-model",
+      "inputDefinitions": {
+        "artifacts": {
+          "trained_model": {
+            "artifactType": {
+              "schemaTitle": "system.Model",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        },
+        "parameters": {
+          "auc": {
+            "parameterType": "NUMBER_DOUBLE"
+          },
+          "model_name": {
+            "parameterType": "STRING"
+          },
+          "project_id": {
+            "parameterType": "STRING"
+          },
+          "region": {
+            "parameterType": "STRING"
+          },
+          "serving_container_image": {
+            "defaultValue": "us-docker.pkg.dev/vertex-ai/prediction/xgboost-cpu.2-0:latest",
+            "isOptional": true,
+            "parameterType": "STRING"
+          }
+        }
+      }
+    },
+    "comp-train-model": {
+      "executorLabel": "exec-train-model",
+      "inputDefinitions": {
+        "artifacts": {
+          "train_dataset": {
+            "artifactType": {
+              "schemaTitle": "system.Dataset",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        },
+        "parameters": {
+          "n_iter_tuning": {
+            "defaultValue": 10.0,
+            "isOptional": true,
+            "parameterType": "NUMBER_INTEGER"
+          }
+        }
+      },
+      "outputDefinitions": {
+        "artifacts": {
+          "trained_model": {
+            "artifactType": {
+              "schemaTitle": "system.Model",
+              "schemaVersion": "0.0.1"
+            }
+          }
+        }
+      }
+    }
+  },
+  "deploymentSpec": {
+    "executors": {
+      "exec-evaluate-model": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "evaluate_model"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'pandas' 'xgboost' 'scikit-learn' 'joblib' 'google-cloud-storage'  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef evaluate_model(\n    test_dataset: dsl.Input[dsl.Dataset],\n    trained_model: dsl.Input[dsl.Model],\n    metrics: dsl.Output[dsl.Metrics],\n    metric_threshold: float = 0.8\n) -> NamedTuple(\"Outputs\", [(\"deploy_decision\", bool), (\"auc\", float)]):\n    \"\"\"Evaluates the model on test data, registers metrics, and checks threshold.\"\"\"\n    import logging\n    import pandas as pd\n    import joblib\n    from sklearn.metrics import precision_score, recall_score, roc_auc_score, f1_score\n    import collections\n    import os\n\n    logging.basicConfig(level=logging.INFO)\n    logger = logging.getLogger(__name__)\n\n    # Load test dataset\n    logger.info(f\"Loading test data from {test_dataset.path}...\")\n    try:\n        df = pd.read_csv(test_dataset.path)\n        logger.info(\"Successfully read test data via FUSE.\")\n    except Exception as e:\n        logger.warning(f\"Failed to read test data from FUSE path ({e}). Downloading via GCS client...\")\n        from google.cloud import storage\n        client = storage.Client()\n        uri = test_dataset.uri\n        if uri.startswith(\"gs://\"):\n            bucket_name = uri.split(\"/\")[2]\n            blob_name = \"/\".join(uri.split(\"/\")[3:])\n            bucket = client.bucket(bucket_name)\n            blob = bucket.blob(blob_name)\n            local_path = \"temp_test_dataset.csv\"\n            blob.download_to_filename(local_path)\n            df = pd.read_csv(local_path)\n            if os.path.exists(local_path):\n                os.remove(local_path)\n\n    X = df.drop(columns=[\"customer_id\", \"label\"])\n    y = df[\"label\"]\n\n    # Load model\n    logger.info(f\"Loading model from {trained_model.path}...\")\n    import xgboost as xgb\n    model = xgb.XGBClassifier()\n    try:\n        model.load_model(trained_model.path)\n        logger.info(\"Successfully loaded model via FUSE.\")\n    except Exception as e:\n        logger.warning(f\"Failed to load model from FUSE path ({e}). Downloading via GCS client...\")\n        from google.cloud import storage\n        client = storage.Client()\n        uri = trained_model.uri\n        if uri.startswith(\"gs://\"):\n            bucket_name = uri.split(\"/\")[2]\n            blob_name = \"/\".join(uri.split(\"/\")[3:])\n            bucket = client.bucket(bucket_name)\n            blob = bucket.blob(blob_name)\n            local_path = \"temp_model.bst\"\n            blob.download_to_filename(local_path)\n            model.load_model(local_path)\n            if os.path.exists(local_path):\n                os.remove(local_path)\n\n    # Predict\n    preds = model.predict(X)\n    probs = model.predict_proba(X)[:, 1]\n\n    # Calculate metrics\n    precision = float(precision_score(y, preds))\n    recall = float(recall_score(y, preds))\n    f1 = float(f1_score(y, preds))\n    auc = float(roc_auc_score(y, probs))\n\n    logger.info(f\"Evaluation Metrics - AUC: {auc:.4f}, Precision: {precision:.4f}, Recall: {recall:.4f}, F1: {f1:.4f}\")\n\n    # Register KFP metrics\n    metrics.log_metric(\"auc\", auc)\n    metrics.log_metric(\"precision\", precision)\n    metrics.log_metric(\"recall\", recall)\n    metrics.log_metric(\"f1_score\", f1)\n\n    deploy_decision = bool(auc >= metric_threshold)\n    logger.info(f\"Deploy decision: {deploy_decision} (Threshold: {metric_threshold})\")\n\n    outputs = collections.namedtuple(\"Outputs\", [\"deploy_decision\", \"auc\"])\n    return outputs(deploy_decision, auc)\n\n"
+          ],
+          "image": "python:3.9-slim"
+        }
+      },
+      "exec-extract-data": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "extract_data"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'google-cloud-bigquery' 'pandas' 'pyarrow' 'db-dtypes' 'scikit-learn' 'google-cloud-storage'  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef extract_data(\n    project_id: str,\n    feature_table: str,\n    train_dataset: dsl.Output[dsl.Dataset],\n    test_dataset: dsl.Output[dsl.Dataset],\n    test_size: float = 0.2\n):\n    \"\"\"Extracts features from BigQuery and splits into train/test sets.\"\"\"\n    import logging\n    import os\n    import pandas as pd\n    from google.cloud import bigquery\n    from sklearn.model_selection import train_test_split\n\n    logging.basicConfig(level=logging.INFO)\n    logger = logging.getLogger(__name__)\n\n    logger.info(f\"Connecting to BigQuery project {project_id}...\")\n    bq_client = bigquery.Client(project=project_id)\n\n    query = f\"SELECT * FROM `{feature_table}`\"\n    logger.info(f\"Running query: {query}\")\n    df = bq_client.query(query).to_dataframe()\n    logger.info(f\"Extracted {df.shape[0]} rows and {df.shape[1]} columns.\")\n\n    # Split into train and test\n    train_df, test_df = train_test_split(df, test_size=test_size, random_state=42, stratify=df[\"label\"])\n    logger.info(f\"Train size: {train_df.shape[0]}, Test size: {test_df.shape[0]}\")\n\n    # Save outputs as CSV artifacts\n    try:\n        os.makedirs(os.path.dirname(train_dataset.path), exist_ok=True)\n        os.makedirs(os.path.dirname(test_dataset.path), exist_ok=True)\n\n        train_df.to_csv(train_dataset.path, index=False)\n        test_df.to_csv(test_dataset.path, index=False)\n        logger.info(\"Datasets saved successfully via GCS FUSE.\")\n    except Exception as e:\n        logger.warning(f\"Failed to save datasets via FUSE ({e}). Uploading via GCS client...\")\n        from google.cloud import storage\n        client = storage.Client()\n\n        def upload_df_to_uri(df, uri, filename):\n            if uri.startswith(\"gs://\"):\n                bucket_name = uri.split(\"/\")[2]\n                blob_name = \"/\".join(uri.split(\"/\")[3:])\n                bucket = client.bucket(bucket_name)\n                blob = bucket.blob(blob_name)\n                local_path = f\"/tmp/{filename}\"\n                os.makedirs(\"/tmp\", exist_ok=True)\n                df.to_csv(local_path, index=False)\n                blob.upload_from_filename(local_path)\n                if os.path.exists(local_path):\n                    os.remove(local_path)\n                logger.info(f\"Uploaded {filename} to {uri}\")\n\n        upload_df_to_uri(train_df, train_dataset.uri, \"train_dataset.csv\")\n        upload_df_to_uri(test_df, test_dataset.uri, \"test_dataset.csv\")\n\n"
+          ],
+          "image": "python:3.9-slim"
+        }
+      },
+      "exec-register-model": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "register_model"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'google-cloud-aiplatform' 'joblib' 'scikit-learn' 'xgboost'  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef register_model(\n    project_id: str,\n    region: str,\n    model_name: str,\n    trained_model: dsl.Input[dsl.Model],\n    auc: float,\n    serving_container_image: str = \"us-docker.pkg.dev/vertex-ai/prediction/xgboost-cpu.2-0:latest\"\n):\n    \"\"\"Registers the trained model in Vertex AI Model Registry.\"\"\"\n    import logging\n    import os\n    from google.cloud import aiplatform\n\n    logging.basicConfig(level=logging.INFO)\n    logger = logging.getLogger(__name__)\n\n    logger.info(f\"Initializing Vertex AI SDK for project {project_id} in {region}...\")\n    aiplatform.init(project=project_id, location=region)\n\n    # Derive GCS directory path directly from trained_model.uri to bypass FUSE\n    uri = trained_model.uri\n    if uri.startswith(\"gs://\"):\n        bucket_name = uri.split(\"/\")[2]\n        parent_blob_dir = \"/\".join(uri.split(\"/\")[3:-1])\n        gcs_model_dir = f\"gs://{bucket_name}/{parent_blob_dir}\"\n    else:\n        gcs_model_dir = os.path.dirname(trained_model.path)\n\n    logger.info(f\"Artifact URI to upload: {gcs_model_dir}\")\n\n    xgboost_container = serving_container_image\n\n    logger.info(f\"Uploading model {model_name} to Model Registry...\")\n    registered_model = aiplatform.Model.upload(\n        display_name=model_name,\n        artifact_uri=gcs_model_dir,\n        serving_container_image_uri=xgboost_container,\n        labels={\n            \"framework\": \"xgboost\",\n            \"eval_auc\": str(round(auc, 4)).replace(\".\", \"_\")\n        }\n    )\n\n    logger.info(f\"Model registered successfully. ID: {registered_model.resource_name}\")\n\n"
+          ],
+          "image": "python:3.9-slim"
+        }
+      },
+      "exec-train-model": {
+        "container": {
+          "args": [
+            "--executor_input",
+            "{{$}}",
+            "--function_to_execute",
+            "train_model"
+          ],
+          "command": [
+            "sh",
+            "-c",
+            "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip || python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location 'pandas' 'xgboost' 'scikit-learn' 'joblib' 'google-cloud-storage'  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.16.1' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"$0\" \"$@\"\n",
+            "sh",
+            "-ec",
+            "program_path=$(mktemp -d)\n\nprintf \"%s\" \"$0\" > \"$program_path/ephemeral_component.py\"\n_KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         \"$program_path/ephemeral_component.py\"                         \"$@\"\n",
+            "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef train_model(\n    train_dataset: dsl.Input[dsl.Dataset],\n    trained_model: dsl.Output[dsl.Model],\n    n_iter_tuning: int = 10\n):\n    \"\"\"Trains an XGBoost Model with RandomizedSearchCV hyperparameter tuning.\"\"\"\n    import logging\n    import os\n    import pandas as pd\n    import xgboost as xgb\n    from sklearn.model_selection import RandomizedSearchCV\n    import joblib\n\n    logging.basicConfig(level=logging.INFO)\n    logger = logging.getLogger(__name__)\n\n    # Load data\n    logger.info(f\"Loading training data from {train_dataset.path}...\")\n    try:\n        df = pd.read_csv(train_dataset.path)\n        logger.info(\"Successfully read training dataset via FUSE.\")\n    except Exception as e:\n        logger.warning(f\"Failed to read dataset from FUSE path ({e}). Downloading via GCS client...\")\n        from google.cloud import storage\n        client = storage.Client()\n        uri = train_dataset.uri\n        if uri.startswith(\"gs://\"):\n            bucket_name = uri.split(\"/\")[2]\n            blob_name = \"/\".join(uri.split(\"/\")[3:])\n            bucket = client.bucket(bucket_name)\n            blob = bucket.blob(blob_name)\n            local_path = \"temp_train_dataset.csv\"\n            blob.download_to_filename(local_path)\n            df = pd.read_csv(local_path)\n            if os.path.exists(local_path):\n                os.remove(local_path)\n\n    # Drop customer ID (non-feature) and separate label\n    X = df.drop(columns=[\"customer_id\", \"label\"]).values\n    y = df[\"label\"].values\n\n    logger.info(\"Initializing XGBoost classifier...\")\n    xgb_model = xgb.XGBClassifier(\n        eval_metric=\"logloss\",\n        random_state=42\n    )\n\n    # Param grid for tuning\n    param_distributions = {\n        \"n_estimators\": [50, 100, 150, 200],\n        \"max_depth\": [3, 4, 5, 6, 7],\n        \"learning_rate\": [0.01, 0.05, 0.1, 0.2],\n        \"subsample\": [0.6, 0.8, 1.0],\n        \"colsample_bytree\": [0.6, 0.8, 1.0],\n        \"min_child_weight\": [1, 3, 5]\n    }\n\n    logger.info(\"Starting hyperparameter tuning using RandomizedSearchCV...\")\n    random_search = RandomizedSearchCV(\n        estimator=xgb_model,\n        param_distributions=param_distributions,\n        n_iter=n_iter_tuning,\n        scoring=\"roc_auc\",\n        cv=3,\n        random_state=42,\n        n_jobs=-1\n    )\n\n    random_search.fit(X, y)\n\n    logger.info(f\"Best Hyperparameters: {random_search.best_params_}\")\n    logger.info(f\"Best ROC AUC Score: {random_search.best_score_:.4f}\")\n\n    # Export best model object\n    best_estimator = random_search.best_estimator_\n    local_model_path = \"model.bst\"\n    best_estimator.save_model(local_model_path)\n\n    # Save to KFP expected local path via FUSE\n    try:\n        os.makedirs(os.path.dirname(trained_model.path), exist_ok=True)\n        best_estimator.save_model(trained_model.path)\n        logger.info(f\"Model saved to local FUSE path: {trained_model.path}\")\n    except Exception as e:\n        logger.warning(f\"Failed to write model to FUSE path ({e}). Proceeding via GCS client.\")\n\n    # Upload to GCS directly (to both the KFP URI and model.bst in the parent folder for Vertex Registry)\n    from google.cloud import storage\n    client = storage.Client()\n    uri = trained_model.uri\n    if uri.startswith(\"gs://\"):\n        bucket_name = uri.split(\"/\")[2]\n        blob_name_kfp = \"/\".join(uri.split(\"/\")[3:])\n        parent_blob_dir = \"/\".join(uri.split(\"/\")[3:-1])\n        blob_name_vertex = f\"{parent_blob_dir}/model.bst\" if parent_blob_dir else \"model.bst\"\n\n        bucket = client.bucket(bucket_name)\n\n        # 1. Upload to KFP uri\n        blob_kfp = bucket.blob(blob_name_kfp)\n        blob_kfp.upload_from_filename(local_model_path)\n        logger.info(f\"Uploaded model to KFP URI: {uri}\")\n\n        # 2. Upload to model.bst uri for Vertex AI serving compatibility\n        blob_vertex = bucket.blob(blob_name_vertex)\n        blob_vertex.upload_from_filename(local_model_path)\n        logger.info(f\"Uploaded model to Vertex serving URI: gs://{bucket_name}/{blob_name_vertex}\")\n\n    if os.path.exists(local_model_path):\n        os.remove(local_model_path)\n\n"
+          ],
+          "image": "python:3.9-slim"
+        }
+      }
+    }
+  },
+  "pipelineInfo": {
+    "description": "End-to-end churn prediction training pipeline",
+    "name": "customer-churn-training-pipeline"
+  },
+  "root": {
+    "dag": {
+      "tasks": {
+        "condition-1": {
+          "componentRef": {
+            "name": "comp-condition-1"
+          },
+          "dependentTasks": [
+            "evaluate-model",
+            "train-model"
+          ],
+          "inputs": {
+            "artifacts": {
+              "pipelinechannel--train-model-trained_model": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "trained_model",
+                  "producerTask": "train-model"
+                }
+              }
+            },
+            "parameters": {
+              "pipelinechannel--evaluate-model-auc": {
+                "taskOutputParameter": {
+                  "outputParameterKey": "auc",
+                  "producerTask": "evaluate-model"
+                }
+              },
+              "pipelinechannel--evaluate-model-deploy_decision": {
+                "taskOutputParameter": {
+                  "outputParameterKey": "deploy_decision",
+                  "producerTask": "evaluate-model"
+                }
+              },
+              "pipelinechannel--model_name": {
+                "componentInputParameter": "model_name"
+              },
+              "pipelinechannel--project_id": {
+                "componentInputParameter": "project_id"
+              },
+              "pipelinechannel--region": {
+                "componentInputParameter": "region"
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "Deploy-Threshold-Passed"
+          },
+          "triggerPolicy": {
+            "condition": "inputs.parameter_values['pipelinechannel--evaluate-model-deploy_decision'] == true"
+          }
+        },
+        "evaluate-model": {
+          "cachingOptions": {},
+          "componentRef": {
+            "name": "comp-evaluate-model"
+          },
+          "dependentTasks": [
+            "extract-data",
+            "train-model"
+          ],
+          "inputs": {
+            "artifacts": {
+              "test_dataset": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "test_dataset",
+                  "producerTask": "extract-data"
+                }
+              },
+              "trained_model": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "trained_model",
+                  "producerTask": "train-model"
+                }
+              }
+            },
+            "parameters": {
+              "metric_threshold": {
+                "componentInputParameter": "metric_threshold"
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "evaluate-model"
+          }
+        },
+        "extract-data": {
+          "cachingOptions": {},
+          "componentRef": {
+            "name": "comp-extract-data"
+          },
+          "inputs": {
+            "parameters": {
+              "feature_table": {
+                "componentInputParameter": "feature_table"
+              },
+              "project_id": {
+                "componentInputParameter": "project_id"
+              },
+              "test_size": {
+                "runtimeValue": {
+                  "constant": 0.2
+                }
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "extract-data"
+          }
+        },
+        "train-model": {
+          "cachingOptions": {},
+          "componentRef": {
+            "name": "comp-train-model"
+          },
+          "dependentTasks": [
+            "extract-data"
+          ],
+          "inputs": {
+            "artifacts": {
+              "train_dataset": {
+                "taskOutputArtifact": {
+                  "outputArtifactKey": "train_dataset",
+                  "producerTask": "extract-data"
+                }
+              }
+            },
+            "parameters": {
+              "n_iter_tuning": {
+                "componentInputParameter": "n_iter_tuning"
+              }
+            }
+          },
+          "taskInfo": {
+            "name": "train-model"
+          }
+        }
+      }
+    },
+    "inputDefinitions": {
+      "parameters": {
+        "feature_table": {
+          "parameterType": "STRING"
+        },
+        "metric_threshold": {
+          "defaultValue": 0.8,
+          "isOptional": true,
+          "parameterType": "NUMBER_DOUBLE"
+        },
+        "model_name": {
+          "parameterType": "STRING"
+        },
+        "n_iter_tuning": {
+          "defaultValue": 10.0,
+          "isOptional": true,
+          "parameterType": "NUMBER_INTEGER"
+        },
+        "project_id": {
+          "parameterType": "STRING"
+        },
+        "region": {
+          "parameterType": "STRING"
+        }
+      }
+    }
+  },
+  "schemaVersion": "2.1.0",
+  "sdkVersion": "kfp-2.16.1"
+}

@@ -1,0 +1,24 @@
+# Cloud SDKs & Orchestration
+kfp>=2.0.0,<3.0.0
+google-cloud-aiplatform>=1.40.0
+google-cloud-storage>=2.10.0
+google-cloud-bigquery>=3.11.0
+db-dtypes>=1.1.0
+
+# Machine Learning & Data Processing
+pandas>=2.0.0
+numpy>=1.24.0
+xgboost>=1.7.0
+scikit-learn>=1.2.0
+joblib>=1.3.0
+scipy>=1.10.0
+
+# Serving API (FastAPI)
+fastapi>=0.100.0
+uvicorn>=0.22.0
+pydantic>=2.0.0
+
+# Testing & Quality
+pytest>=7.0.0
+pylint>=2.15.0
+black>=22.12.0
